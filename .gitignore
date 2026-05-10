@@ -1,0 +1,32 @@
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Plume runtime artifacts (per-project, not part of source)
+.plume/build/
+.plume/sessions/
+.plume-dev.log
+.plume-dev.pid
+
+# Local env
+.env
+.env.*
+!.env.example
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp

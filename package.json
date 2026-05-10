@@ -1,0 +1,20 @@
+{
+  "name": "plume",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first AI IDE for academic LaTeX paper writing.",
+  "type": "module",
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev": "./start.sh",
+    "dev:all": "concurrently -n server,web -c green,blue \"pnpm --filter @plume/server dev\" \"pnpm --filter @plume/web dev\"",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}
