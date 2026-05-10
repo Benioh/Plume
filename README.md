@@ -1,133 +1,92 @@
 # Plume
 
-English · [简体中文](README.zh-CN.md)
+> 在本地跑的浏览器 LaTeX IDE，把 Codex / Claude Code 接进了写论文的流程里。
 
-Local-first AI IDE for academic LaTeX paper writing.
+[English](README.en.md) | 简体中文
 
-Plume is a browser-based editor backed by a local Node.js server. It edits your
-LaTeX project directly on disk, compiles with your local TeX toolchain, and
-runs Codex / Claude Code as long-lived AI co-authors that propose patches you
-can review hunk-by-hunk before they touch the formal project.
+Plume 是一个本地运行的 LaTeX 写作环境，界面跑在浏览器里，编译和 agent 都跑在
+你自己的机器上。它把 Codex CLI、Claude Code CLI 接进编辑器，让 agent 可以跨
+文件改章节、修编译错误、查引用、生成插图；所有改动先落到一个隔离的工作副本，
+你按 hunk 决定要不要合进正式项目。
 
-## Highlights
+写论文常会遇到几个具体的麻烦：插图画到一半 Tikz 写不动；让 agent 重写一段，
+原文已经被覆盖；让它查 bib，结果顺手把图表说明也改了。Plume 的设计就是为了
+绕开这几件事。
 
-- **Local-first.** No cloud compile, no hosted project storage. Sources never
-  leave your machine; the browser only talks to your local backend.
-- **Real LaTeX toolchain.** `latexmk`, `xelatex`, `pdflatex`, `lualatex`, or
-  `tectonic`. SyncTeX source ↔ PDF jump out of the box.
-- **AI co-author, not autocomplete.** The agent works in a shadow workspace
-  under `.plume/sessions/`. Edits surface as a reviewable diff; the formal
-  project only changes after you accept.
-- **Multiple agents in parallel.** Tab-style conversations let you run several
-  Codex / Claude / fallback-API sessions side-by-side without crosstalk.
-- **Pluggable skills.** Drop-in skill folders for both Codex and Claude (paper
-  polish, citation audit, LaTeX compile fix, image generation).
-- **Eye-friendly.** Three-column Overleaf-like layout with a light,
-  low-saturation theme.
+---
 
-## Requirements
+## 主要特性
+
+### Agent 改的是副本，不是源文件
+
+- Agent 在 `.plume/sessions/<session>/workspace` 下的副本里改东西，正式文件
+  始终不动。
+- 改完之后展示成 diff。可以按文件接受、按 hunk 接受、或者整个拒绝。觉得改坏
+  了就 reject，不需要 ctrl-Z 回滚。
+- 顶部 Tab 像浏览器一样，可以同时开几个会话：一个 Codex 在润色，一个 Claude
+  在修编译错误，一个 Fallback 在查引用，互不干扰。
+- Agent 卡住时可以 `Stop`，自己改两行再让它继续。
+
+### 直接生成插图
+
+内置 `generate-image` skill，调用 GPT Image 2。可以让 agent 直接把 PNG 写进
+项目的 `figures/` 目录，比如：
+
+> "画一张系统架构图，左边数据预处理，中间 transformer，右边三个分类头。"
+
+生成的图作为新文件出现在 patch review 里，确认后再进项目。LaTeX 里直接：
+
+```latex
+\includegraphics[width=\linewidth]{figures/overview-01.png}
+```
+
+鉴权和模型配置从 `~/.codex/auth.json` 和 `~/.codex/config.toml` 读，不需要
+另外设环境变量。复杂的实验图建议先把坐标轴、模块、箭头描述清楚，让 agent 出
+草稿，再自己微调。
+
+### 本地运行
+
+- 编译在本机跑，源码、PDF、`.bib`、未发表的实验数据不会上传任何地方。
+- 支持 `latexmk`、`xelatex`、`pdflatex`、`lualatex`、`tectonic`，SyncTeX 双向
+  跳转可用。
+- API key 和 CLI 配置只在后端读取，前端拿不到。
+
+### 编辑器
+
+- 三栏 Overleaf 风格：左边文件树和大纲，中间编辑器，右边 PDF 预览。
+- 浅色低饱和度主题。
+- 命令面板、快捷键、模糊文件查找。
+- 编译错误直接标在编辑器对应行上。
+
+---
+
+## 环境要求
 
 - Node.js 22+
-- pnpm via Corepack (bundled with recent Node.js)
-- A local LaTeX toolchain — TeX Live, MacTeX, MiKTeX, or Tectonic
-- *(optional)* [Codex CLI](https://github.com/openai/codex)
-- *(optional)* [Claude Code CLI](https://docs.claude.com/en/docs/claude-code/overview)
+- pnpm（通过 Corepack 管理）
+- 本地 LaTeX 工具链：TeX Live / MacTeX / MiKTeX / Tectonic 任一
+- *(可选)* [Codex CLI](https://github.com/openai/codex)
+- *(可选)* [Claude Code CLI](https://docs.claude.com/en/docs/claude-code/overview)
 
-If neither CLI is installed, Plume falls back to a configurable HTTP API
-(OpenAI-compatible or Anthropic-compatible).
+没装 CLI 也能用，在 AI 面板选 **Fallback**，填一个兼容 OpenAI 或 Anthropic
+协议的 endpoint 就行。
 
-## Installing a LaTeX toolchain
-
-Plume only orchestrates compilation — it does not bundle a TeX distribution.
-Pick one of the following depending on your OS. After installing, run
-`latexmk --version` (or `tectonic --version`) to confirm it is on `PATH`.
-
-### macOS
+## 启动
 
 ```bash
-# Full distribution (~5 GB; everything most papers need)
-brew install --cask mactex-no-gui
-
-# Or BasicTeX (~100 MB) and add packages on demand
-brew install --cask basictex
-sudo tlmgr update --self
-sudo tlmgr install latexmk collection-fontsrecommended
-```
-
-### Ubuntu / Debian
-
-```bash
-# Slim, recommended for most users
-sudo apt install texlive-latex-extra texlive-xetex texlive-fonts-recommended \
-                 texlive-bibtex-extra biber latexmk
-
-# Or the full distribution (~4 GB)
-sudo apt install texlive-full
-```
-
-### Arch / Manjaro
-
-```bash
-sudo pacman -S texlive-most texlive-lang biber
-```
-
-### Windows
-
-- [TeX Live](https://tug.org/texlive/) — official, cross-platform, recommended.
-- [MiKTeX](https://miktex.org/download) — installs missing packages on demand.
-
-After installing, restart your shell so `latexmk.exe` is on `PATH`.
-
-### Tectonic (cross-platform, no full TeX install)
-
-[Tectonic](https://tectonic-typesetting.github.io) is a self-contained engine
-that fetches packages on first use — handy if you do not want a multi-GB TeX
-distribution:
-
-```bash
-# macOS
-brew install tectonic
-# Linux / WSL
-cargo install tectonic
-# or grab a release binary from https://github.com/tectonic-typesetting/tectonic/releases
-```
-
-In Plume's project settings, switch the compile profile to **Tectonic**.
-
-### Chinese papers
-
-For Chinese typesetting (`ctexart`, `xeCJK`, etc.) install the language pack:
-
-```bash
-# Debian / Ubuntu
-sudo apt install texlive-lang-chinese
-# Arch
-sudo pacman -S texlive-lang-chinese
-# TeX Live (any OS)
-tlmgr install ctex xeCJK fandol
-```
-
-Compile Chinese sources with the **XeLaTeX** profile (Plume sets this
-automatically when it detects `\documentclass{ctexart}` or similar).
-
-## Quick start
-
-```bash
-git clone <your-fork-url> plume
+git clone <你的仓库地址> plume
 cd plume
 ./start.sh
 ```
 
-The first run installs dependencies via Corepack + pnpm and starts both
-processes:
+第一次会自动用 Corepack + pnpm 装依赖，启动后：
 
-- Web UI:    http://127.0.0.1:5173
-- Backend:   http://127.0.0.1:43210
+- Web UI：`http://127.0.0.1:5173`
+- 后端：`http://127.0.0.1:43210`
 
-`./start.sh stop` / `./start.sh restart` / `./start.sh status` are also
-available.
+`./start.sh` 也支持 `stop` / `restart` / `status`。
 
-### Manual startup
+### 手动启动
 
 ```bash
 corepack enable
@@ -136,46 +95,48 @@ pnpm install
 pnpm dev:all
 ```
 
-## Using Plume
+---
 
-1. Open or create a project from the welcome screen. Plume only registers the
-   path you point it at; nothing else on disk is exposed.
-2. Edit `.tex` / `.bib` / asset files in the center pane. Save with
-   `⌘S` / `Ctrl+S`. Compile with `⌘B` / `Ctrl+B`.
-3. Open the AI drawer on the right. Click `+` to start a conversation, pick a
-   runtime (Codex / Claude / Fallback), and send a request.
-4. The agent runs in a sandboxed shadow workspace and emits a diff. Review per
-   file or per hunk; only accepted hunks land in your real project.
-5. Run multiple AI tabs in parallel for different parts of the paper — they do
-   not share state.
+## 使用流程
 
-## Configuration
+1. 在欢迎页打开或新建一个 LaTeX 项目。Plume 只读取你显式指定的目录。
+2. 在中间编辑器写正文。`⌘S` / `Ctrl+S` 保存，`⌘B` / `Ctrl+B` 编译。
+3. 右边 AI 面板点 `+`，选 runtime（Codex / Claude / Fallback），开一个会话。
+4. 输入需求，比如：
+   - "把第 2 节改紧凑一点，去掉冗余过渡句，保留所有 \cite。"
+   - "main.tex 编译报错，定位原因并最小化修改。"
+   - "生成一张 logo 命名 plumelogo，放 figures/ 下。"
+5. Agent 跑完后右边出现 diff。按文件展开，✓ 接受 / × 拒绝。
+6. 想并行跑别的任务，点 `+` 再开一个 Tab。
+
+---
+
+## 配置
 
 ### Codex / Claude Code
 
-Plume invokes whichever CLI you have installed. Configure them as you normally
-would (`~/.codex/` for Codex, `~/.claude/` for Claude Code). Plume only reads
-*availability and presence of config* — it never sends API keys or config
-contents to the browser.
+按 CLI 自己的方式配置就行（`~/.codex/`、`~/.claude/`）。Plume 后端只检测
+"是否安装、是否有配置"，配置内容不会回传到前端。
 
 ### Fallback API
 
-If you do not have a native CLI, choose **Fallback** in the runtime selector
-and supply:
+没装本地 CLI 时，在 runtime 选 **Fallback**：
 
-- Provider type — `openai-compatible` or `anthropic-compatible`
-- Base URL (e.g. `https://api.openai.com/v1`)
-- Model
-- API key
+| 字段 | 说明 |
+| --- | --- |
+| Provider type | `openai-compatible` 或 `anthropic-compatible` |
+| Base URL | 比如 `https://api.openai.com/v1` |
+| Model | 比如 `gpt-4o-mini` |
+| API key | 你的 key |
 
-The fallback config is per-conversation; it lives only in the running browser
-tab and is not written to disk.
+Fallback 配置每个会话独立，只存在浏览器内存里，不写磁盘。
+
+---
 
 ## Skills
 
-The `skills/` folder ships skill definitions for both Codex and Claude. Each
-skill is a self-contained directory; symlink it once per runtime so the agent
-discovers it:
+`skills/` 下提供两份对称的 skill（Codex 一份，Claude 一份）。软链一次就能
+让对应 CLI 自动发现：
 
 ```bash
 # Codex
@@ -191,66 +152,59 @@ for s in skills/claude/*; do
 done
 ```
 
-Bundled skills:
+内置 skills：
 
-| Skill                | Purpose                                                              |
-| -------------------- | -------------------------------------------------------------------- |
-| `paper-polish`       | Improve academic writing while preserving LaTeX structure / claims.  |
-| `citation-audit`     | Cross-check `\cite{}` keys against `.bib`, flag missing entries.     |
-| `latex-compile-fix`  | Diagnose compile errors and propose minimal fixes.                   |
-| `generate-image`     | Generate figures / logos via the GPT image API into `figures/`.      |
+| Skill | 作用 |
+| --- | --- |
+| `paper-polish` | 润色学术写作，保留 LaTeX 结构、引用 key 和事实性陈述 |
+| `citation-audit` | 对照 `.bib` 校验 `\cite{}`，标出缺失或孤儿条目 |
+| `latex-compile-fix` | 读编译报错，给最小化修复 patch |
+| `generate-image` | 调用 GPT Image 2 生成 PNG 到 `figures/` |
 
-`generate-image` reads the API key from `~/.codex/auth.json` and the base URL
-from `~/.codex/config.toml`; no extra environment variables are required.
+---
 
-## Project layout
+## 项目结构
 
 ```
 apps/
-  server/   Fastify backend: filesystem, compile, SyncTeX, agent sessions
-  web/      React + Vite UI
+  server/       Fastify 后端：文件、编译、SyncTeX、agent 会话
+  web/          React + Vite 前端
 packages/
-  shared/   Cross-cutting types and protocol definitions
+  shared/       前后端共享类型与协议
 skills/
-  codex/    Skill folders for Codex CLI
-  claude/   Skill folders for Claude Code CLI
+  codex/        Codex CLI 的 skill
+  claude/       Claude Code CLI 的 skill
 docs/
   architecture.md, agent-runtime.md, latex-compile.md, ui-design.md
 examples/
   simple-paper, ctex-paper
 ```
 
-## Development
+## 开发
 
 ```bash
-pnpm -r typecheck     # all packages
-pnpm -r test          # unit tests
-pnpm -r build         # production build
+pnpm -r typecheck   # 类型检查
+pnpm -r test        # 单元测试
+pnpm -r build       # 生产构建
 ```
 
-The web UI runs on port `5173` and proxies `/api` and `/ws` to the backend on
-`43210` via Vite. Compilation always runs locally and writes artifacts under
-`.plume/build/`. Agent sessions live under `.plume/sessions/<session>/workspace`
-and never touch the formal project until a patch is accepted.
+设计文档：
 
-For more depth see:
+- [docs/architecture.md](docs/architecture.md)：进程与数据流
+- [docs/agent-runtime.md](docs/agent-runtime.md)：Agent 会话机制
+- [docs/latex-compile.md](docs/latex-compile.md)：编译 profile 与 root 探测
+- [docs/ui-design.md](docs/ui-design.md)：主题 token 与布局
 
-- [docs/architecture.md](docs/architecture.md) — process / data-flow overview
-- [docs/agent-runtime.md](docs/agent-runtime.md) — how the AI sessions work
-- [docs/latex-compile.md](docs/latex-compile.md) — compile profiles and roots
-- [docs/ui-design.md](docs/ui-design.md) — theme tokens and layout
+## 安全模型
 
-## Security model
+- 路径用 `realpath` 校验，符号链接逃逸和 `..` 越界都会被拒绝。
+- 浏览器看不到任何它没主动指向过的绝对路径。
+- API key 和 CLI 配置文件只在后端读，不会进 HTTP 响应体。
 
-- Path validation via `realpath`; the backend rejects symlink / `..` escapes.
-- The browser never sees absolute filesystem paths it did not provide.
-- API keys and CLI config files are only consulted server-side and are never
-  serialized into HTTP responses.
+## 贡献
 
-## Contributing
+欢迎 PR，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-Pull requests welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
+## 协议
 
-## License
-
-Apache License 2.0 — see [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE)。
